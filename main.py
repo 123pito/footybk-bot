@@ -163,7 +163,48 @@ async def live(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.message.reply_text("Couldn't get live scores.")
 
 async def next_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text("Type a team name, e.g. /next Arsenal - coming in v1.1")
+    query = " ".join(context.args).strip()
+    if not query:
+        await update.message.reply_text("Use: /next Arsenal  or  /next Real Madrid")
+        return
+    try:
+        # Find team by name
+        r = requests.get(f"{BASE}/teams?name={query}", headers=HEADERS, timeout=10)
+        teams = r.json().get("teams", [])
+        if not teams:
+            # Try again with first word only, e.g. "Real" for Real Madrid
+            r2 = requests.get(f"{BASE}/teams?name={query.split()[0]}", headers=HEADERS, timeout=10)
+            teams = r2.json().get("teams", [])
+        if not teams:
+            await update.message.reply_text(f"Couldn't find a team called '{query}'. Try full name, e.g. /next Arsenal, /next Barcelona")
+            return
+        # Pick best match: exact name first, else first result
+        team = teams[0]
+        for t in teams:
+            if t["name"].lower() == query.lower() or t.get("shortName", "").lower() == query.lower():
+                team = t
+                break
+        team_id = team["id"]
+        team_name = team["name"]
+        # Next scheduled games
+        today = datetime.now().strftime("%Y-%m-%d")
+        r3 = requests.get(f"{BASE}/teams/{team_id}/matches?status=SCHEDULED&dateFrom={today}&limit=5", headers=HEADERS, timeout=10)
+        matches = r3.json().get("matches", [])
+        if not matches:
+            await update.message.reply_text(f"No upcoming games found for {team_name}.")
+            return
+        lines = [f"<b>Next for {team_name}</b>\n"]
+        for m in matches[:3]:
+            utc = datetime.fromisoformat(m["utcDate"].replace("Z", "+00:00"))
+            et = utc - timedelta(hours=5)
+            date_str = et.strftime("%a %d %b")
+            time_str = et.strftime("%-I:%M %p")
+            comp = m["competition"]["name"]
+            lines.append(f"<b>{date_str}</b> - {time_str} ET\n{m['homeTeam']['name']} vs {m['awayTeam']['name']} ({comp})")
+            lines.append("")
+        await update.message.reply_text("\n".join(lines).strip(), parse_mode="HTML")
+    except Exception as e:
+        await update.message.reply_text("Couldn't fetch next games, try again in a minute.")
 
 async def poster(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = " ".join(context.args)
@@ -200,7 +241,7 @@ async def sticker(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text("Reply to a photo with /sticker - sticker conversion coming next.")
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text("FootyBK Bot is live! Try:\n/schedule\n/table PL\n/live\n/poster Dune\n/song Bad Bunny - DTMF")
+    await update.message.reply_text("FootyBK Bot is live! Try:\n/schedule\n/table PL\n/live\n/next Arsenal\n/poster Dune\n/song Bad Bunny - DTMF")
 
 def main():
     threading.Thread(target=run_web, daemon=True).start()
