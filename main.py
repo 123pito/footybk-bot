@@ -162,31 +162,43 @@ async def live(update: Update, context: ContextTypes.DEFAULT_TYPE):
     except:
         await update.message.reply_text("Couldn't get live scores.")
 
+def find_team(query):
+    q = query.lower().strip()
+    # Nickname shortcuts
+    nick = {"man city": "manchester city", "man utd": "manchester united", "man united": "manchester united", "spurs": "tottenham", "real": "real madrid", "barca": "barcelona", "bayern": "bayern munich", "psg": "paris saint-germain", "juve": "juventus", "inter": "inter", "milan": "milan", "atletico": "atlético madrid", "atleti": "atlético madrid"}
+    if q in nick:
+        q = nick[q]
+    best = None
+    for code in ["PL", "PD", "SA", "BL1", "FL1", "CL"]:
+        try:
+            r = requests.get(f"{BASE}/competitions/{code}/teams", headers=HEADERS, timeout=10)
+            teams = r.json().get("teams", [])
+            for t in teams:
+                name = t["name"].lower()
+                short = (t.get("shortName") or "").lower()
+                tla = (t.get("tla") or "").lower()
+                # Exact match wins instantly
+                if q == name or q == short or q == tla:
+                    return t
+                # Partial match, e.g. "arsenal" in "arsenal fc"
+                if not best and (q in name or q in short):
+                    best = t
+        except:
+            pass
+    return best
+
 async def next_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = " ".join(context.args).strip()
     if not query:
         await update.message.reply_text("Use: /next Arsenal  or  /next Real Madrid")
         return
     try:
-        # Find team by name
-        r = requests.get(f"{BASE}/teams?name={query}", headers=HEADERS, timeout=10)
-        teams = r.json().get("teams", [])
-        if not teams:
-            # Try again with first word only, e.g. "Real" for Real Madrid
-            r2 = requests.get(f"{BASE}/teams?name={query.split()[0]}", headers=HEADERS, timeout=10)
-            teams = r2.json().get("teams", [])
-        if not teams:
+        team = find_team(query)
+        if not team:
             await update.message.reply_text(f"Couldn't find a team called '{query}'. Try full name, e.g. /next Arsenal, /next Barcelona")
             return
-        # Pick best match: exact name first, else first result
-        team = teams[0]
-        for t in teams:
-            if t["name"].lower() == query.lower() or t.get("shortName", "").lower() == query.lower():
-                team = t
-                break
         team_id = team["id"]
         team_name = team["name"]
-        # Next scheduled games
         today = datetime.now().strftime("%Y-%m-%d")
         r3 = requests.get(f"{BASE}/teams/{team_id}/matches?status=SCHEDULED&dateFrom={today}&limit=5", headers=HEADERS, timeout=10)
         matches = r3.json().get("matches", [])
