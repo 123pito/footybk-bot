@@ -164,7 +164,6 @@ async def live(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 def find_team(query):
     q = query.lower().strip()
-    # Nickname shortcuts
     nick = {"man city": "manchester city", "man utd": "manchester united", "man united": "manchester united", "spurs": "tottenham", "real": "real madrid", "barca": "barcelona", "bayern": "bayern munich", "psg": "paris saint-germain", "juve": "juventus", "inter": "inter", "milan": "milan", "atletico": "atlético madrid", "atleti": "atlético madrid"}
     if q in nick:
         q = nick[q]
@@ -177,10 +176,8 @@ def find_team(query):
                 name = t["name"].lower()
                 short = (t.get("shortName") or "").lower()
                 tla = (t.get("tla") or "").lower()
-                # Exact match wins instantly
                 if q == name or q == short or q == tla:
                     return t
-                # Partial match, e.g. "arsenal" in "arsenal fc"
                 if not best and (q in name or q in short):
                     best = t
         except:
@@ -199,14 +196,24 @@ async def next_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
             return
         team_id = team["id"]
         team_name = team["name"]
-        today = datetime.now().strftime("%Y-%m-%d")
-        r3 = requests.get(f"{BASE}/teams/{team_id}/matches?status=SCHEDULED&dateFrom={today}&limit=5", headers=HEADERS, timeout=10)
-        matches = r3.json().get("matches", [])
-        if not matches:
+        today = datetime.now()
+        date_from = today.strftime("%Y-%m-%d")
+        date_to = (today + timedelta(days=30)).strftime("%Y-%m-%d")
+        all_next = []
+        for code in SCHEDULE_CODES:
+            try:
+                r = requests.get(f"{BASE}/competitions/{code}/matches?dateFrom={date_from}&dateTo={date_to}&status=SCHEDULED", headers=HEADERS, timeout=10)
+                for m in r.json().get("matches", []):
+                    if m["homeTeam"]["id"] == team_id or m["awayTeam"]["id"] == team_id:
+                        all_next.append(m)
+            except:
+                pass
+        all_next = sorted(all_next, key=lambda x: x["utcDate"])
+        if not all_next:
             await update.message.reply_text(f"No upcoming games found for {team_name}.")
             return
         lines = [f"<b>Next for {team_name}</b>\n"]
-        for m in matches[:3]:
+        for m in all_next[:3]:
             utc = datetime.fromisoformat(m["utcDate"].replace("Z", "+00:00"))
             et = utc - timedelta(hours=5)
             date_str = et.strftime("%a %d %b")
