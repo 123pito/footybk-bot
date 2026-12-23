@@ -1,4 +1,5 @@
 import os
+import io
 import requests
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -6,6 +7,7 @@ from datetime import datetime, timedelta
 from telegram import Update
 from telegram.ext import Application, CommandHandler, ContextTypes
 from config import COMPETITIONS
+from PIL import Image
 
 FOOTBALL_KEY = os.getenv("FOOTBALL_API_KEY")
 TMDB_KEY = os.getenv("TMDB_API_KEY")
@@ -257,10 +259,37 @@ async def song(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text(f"<b>{s['trackName']}</b> - {s['artistName']}\n{s['trackViewUrl']}\nPreview: {s.get('previewUrl','')}", parse_mode="HTML")
 
 async def sticker(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text("Reply to a photo with /sticker - sticker conversion coming next.")
+    msg = update.message
+    # Must reply to a photo
+    target = msg.reply_to_message
+    if not target or not target.photo:
+        await msg.reply_text("Reply to a photo with /sticker - like this:\n1. Long-press a photo\n2. Reply\n3. Type /sticker")
+        return
+    try:
+        # Get biggest version of the photo
+        photo = target.photo[-1]
+        file = await context.bot.get_file(photo.file_id)
+        data = io.BytesIO()
+        await file.download_to_memory(data)
+        data.seek(0)
+        img = Image.open(data).convert("RGBA")
+        # Resize to fit inside 512x512, keep ratio
+        img.thumbnail((512, 512), Image.LANCZOS)
+        # Paste onto 512x512 transparent canvas so Telegram accepts it as sticker
+        canvas = Image.new("RGBA", (512, 512), (0, 0, 0, 0))
+        x = (512 - img.width) // 2
+        y = (512 - img.height) // 2
+        canvas.paste(img, (x, y), img)
+        out = io.BytesIO()
+        canvas.save(out, format="WEBP")
+        out.seek(0)
+        out.name = "sticker.webp"
+        await msg.reply_sticker(sticker=out)
+    except Exception as e:
+        await msg.reply_text("Couldn't make that sticker, try a different photo.")
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    await update.message.reply_text("FootyBK Bot is live! Try:\n/schedule\n/table PL\n/live\n/next Arsenal\n/poster Dune\n/song Bad Bunny - DTMF")
+    await update.message.reply_text("FootyBK Bot is live! Try:\n/schedule\n/table PL\n/live\n/next Arsenal\n/poster Dune\n/song Bad Bunny - DTMF\nReply to a photo with /sticker")
 
 def main():
     threading.Thread(target=run_web, daemon=True).start()
