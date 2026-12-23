@@ -70,10 +70,54 @@ def format_schedule(matches, date_str):
     return "\n".join(lines)
 
 async def schedule(update: Update, context: ContextTypes.DEFAULT_TYPE):
-    day = "today"
-    if context.args and context.args[0] == "tomorrow":
-        day = "tomorrow"
-    target = datetime.now() + timedelta(days=1 if day=="tomorrow" else 0)
+    # Default: today
+    target = datetime.now()
+    label_extra = ""
+
+    if context.args:
+        arg = " ".join(context.args).lower().strip()
+
+        if arg == "tomorrow":
+            target = datetime.now() + timedelta(days=1)
+
+        elif arg == "today":
+            target = datetime.now()
+
+        else:
+            # Try YYYY-MM-DD  e.g. 2026-12-27
+            parsed = None
+            try:
+                parsed = datetime.strptime(arg, "%Y-%m-%d")
+            except:
+                pass
+            # Try DD-MM  e.g. 27-12  or 27/12
+            if not parsed:
+                try:
+                    clean = arg.replace("/", "-")
+                    parsed = datetime.strptime(clean, "%d-%m")
+                    parsed = parsed.replace(year=datetime.now().year)
+                    # if date already passed this year, assume next year
+                    if parsed.date() < datetime.now().date() and (datetime.now() - parsed).days > 30:
+                        parsed = parsed.replace(year=datetime.now().year + 1)
+                except:
+                    pass
+            # Try weekday  e.g. saturday / sat / mon
+            if not parsed:
+                weekdays = {"monday": 0, "mon": 0, "tuesday": 1, "tue": 1, "tues": 1, "wednesday": 2, "wed": 2, "thursday": 3, "thu": 3, "thur": 3, "thurs": 3, "friday": 4, "fri": 4, "saturday": 5, "sat": 5, "sunday": 6, "sun": 6}
+                if arg in weekdays:
+                    today_wd = datetime.now().weekday()
+                    want_wd = weekdays[arg]
+                    days_ahead = (want_wd - today_wd) % 7
+                    if days_ahead == 0:
+                        days_ahead = 7
+                    parsed = datetime.now() + timedelta(days=days_ahead)
+
+            if parsed:
+                target = parsed
+            else:
+                await update.message.reply_text("Use: /schedule, /schedule tomorrow, /schedule 2026-12-27, /schedule 27-12, or /schedule saturday")
+                return
+
     date_str = target.strftime("%A %d %b")
     date_api = target.strftime("%Y-%m-%d")
     codes = ",".join(COMPETITIONS.keys())
