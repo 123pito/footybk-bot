@@ -1,5 +1,6 @@
 # Edit this file later to add/remove competitions
 # These are Football-Data.org competition codes
+# Only these 8 work on the free plan - adding cups / World Cup / Euros breaks /schedule
 
 COMPETITIONS = {
     "PL": "Premier League",
@@ -7,19 +8,9 @@ COMPETITIONS = {
     "SA": "Serie A",
     "BL1": "Bundesliga",
     "FL1": "Ligue 1",
-    "FAC": "FA Cup",
-    "ELC": "Carabao Cup",
-    "CDR": "Copa del Rey",
-    "CIT": "Coppa Italia",
-    "DFB": "DFB-Pokal",
-    "CDF": "Coupe de France",
     "CL": "Champions League",
     "EL": "Europa League",
     "ECL": "Conference League",
-    "WC": "World Cup",
-    "EC": "Euros",
-    "CLI": "Copa Libertadores",
-    "CC": "CONCACAF Champions Cup",
 }
 
 # Leagues where we show table position in /schedule
