@@ -4,6 +4,21 @@ from datetime import datetime, timedelta
 from telegram import Update
 from telegram.ext import Application, CommandHandler, MessageHandler, ContextTypes, filters
 from config import COMPETITIONS
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+# Dummy web server so Render Free Web Service stays alive
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(b"FootyBK Bot is alive")
+    def log_message(self, *args):
+        pass
+
+def run_web():
+    port = int(os.environ.get("PORT", 10000))
+    HTTPServer(("0.0.0.0", port), Handler).serve_forever()
 
 FOOTBALL_KEY = os.getenv("FOOTBALL_API_KEY")
 TMDB_KEY = os.getenv("TMDB_API_KEY")
@@ -147,6 +162,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.message.reply_text("FootyBK Bot is live! Try:\n/schedule\n/table PL\n/live\n/poster Dune\n/song Bad Bunny - DTMF")
 
 def main():
+    threading.Thread(target=run_web, daemon=True).start()
     app = Application.builder().token(TELEGRAM_TOKEN).build()
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("schedule", schedule))
